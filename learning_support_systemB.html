@@ -1,0 +1,349 @@
+<!---
+■
+■■
+■■■
+■■■■
+■■■■■
+■■■■■■
+■■■■■■■
+■■■■■■■■
+■■■■■■■■■
+■■■■■■■■■■
+■■■■■■■■■■■
+■■■■■■■■■■■■
+■■■■■■■■■■■■■
+■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■■■■
+研究のネタバレになっちゃうから
+見ないでほしいぜ～ ^-^)b
+■■■■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■■
+■■■■■■■■■■■■■■
+■■■■■■■■■■■■■
+■■■■■■■■■■■■
+■■■■■■■■■■■
+■■■■■■■■■■
+■■■■■■■■■
+■■■■■■■■
+■■■■■■■
+■■■■■■
+■■■■■
+■■■■
+■■■
+■■
+■
+
+
+
+  /\      /\__  _     
+ |/\|    |/\\ \| |__  
+     _____   | | '_ \ 
+    |_____|  | | |_) |
+             | |_.__/ 
+            /_/       
+
+
+
+  ____              _ _     _             _    _ 
+ |  _ \  ___  _ __ ( ) |_  | | ___   ___ | | _| |
+ | | | |/ _ \| '_ \|/| __| | |/ _ \ / _ \| |/ / |
+ | |_| | (_) | | | | | |_  | | (_) | (_) |   <|_|
+ |____/ \___/|_| |_|  \__| |_|\___/ \___/|_|\_(_)
+                                                 
+
+
+
+
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <link rel="icon" href="favicon.ico" />
+    <title>学習支援システム</title>
+    <style>
+        body {
+            line-height: 1.8;  /*行間を文字サイズの1.8倍にする*/
+        }
+        p, h1 {
+            margin: 12px 0;  /*上下、左右の余白*/
+        }
+        button {
+            margin: 12px 4px;
+        }
+        #explanation {
+            margin-top: 50px;
+        }
+        #encouragementSentence {
+            background-color: yellow;
+            display: block;
+        }
+        #exportBtn {
+            display: block;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <p id="notice">
+        ※ データはブラウザ内に保存されています。<br>
+        ブラウザの閲覧履歴・キャッシュ・サイトデータの削除はしないでください。<br>
+    </p>
+    <!--<p>データを復元する場合はev.jsonを選択してください。</p>-->
+    <input type="file" id="loader" hidden>
+    <p id="filename"></p>
+    <p id="explanation">学習が可能である時間を確保できたら、学習開始可能ボタンを押してください。</p>
+    <h1 id="encouragementSentence" hidden></h1>
+    <button id="readyBtn" hidden>学習開始可能</button>
+    <button id="startBtn" hidden>開始</button>
+    <button id="finishBtn" hidden>終了</button>
+    <button id="failBtn" hidden>学習失敗</button>
+    <button id="exportBtn">データを書き出す</button>
+    <p id="exportMessage"></p>
+
+    <script>
+        const encouragement = {
+            "A": "今から5分だけやってみよっか...",
+            "B": "今すぐ始める努力は必ず積み重なり、自分の力になります。",
+            "C": "後回しにせず、今のうちに始めましょう",
+            "D": "今から10分だけ集中してみませんか？"
+        };
+
+        const defaultEvaluation = {"A": 1.0, "B": 1.0, "C": 1.0, "D": 1.0};
+        let evaluation = {};
+
+        let choice;
+        let mode;
+
+        const time = {
+            encouragedAt: null,
+            activityStartedAt: null,
+            activityFinishedAt: null,
+            startDelayTime: null,
+            activityDuration: null
+        };
+
+        function downloadJson(data, filename) {
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");  //リンク<a>を作る
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);  //一時urlを破棄
+        }
+
+        function exportData() {
+            const savedLog = localStorage.getItem("activityLog");
+            const history = savedLog !== null ? JSON.parse(savedLog) : [];
+
+            downloadJson(evaluation, "ev.json");
+            downloadJson(history, "activity_log.json");
+
+            document.getElementById("exportMessage").textContent = "セーブファイルを書き出しました。";
+        }
+
+        function formatDateTime(date) {
+            if (date === null) {
+                return null;
+            }
+
+            const pad = (n) => String(n).padStart(2, "0");  // 1桁を2桁にそろえる
+            return date.getFullYear() + "-" +
+                pad(date.getMonth() + 1) + "-" +   // 月は0始まりなので+1
+                pad(date.getDate()) + " " +
+                pad(date.getHours()) + ":" +
+                pad(date.getMinutes()) + ":" +
+                pad(date.getSeconds());
+        }
+
+        function loadEvaluation() {
+            const saved = localStorage.getItem("evaluation");
+            if (saved !== null) {
+                evaluation = JSON.parse(saved);  //JSON文字列 → オブジェクト
+            }
+            else {
+                evaluation = {...defaultEvaluation};  //コピー
+                localStorage.setItem("evaluation", JSON.stringify(evaluation));  //オブジェクト → JSON文字列
+            }
+        }
+
+        function saveActivityLog(status) {
+            /*これまでの履歴を読み込み、1件足して、保存する*/
+            const saved = localStorage.getItem("activityLog");
+            const history = saved !== null ? JSON.parse(saved) : [];
+
+            history.push({
+                choice: choice,
+                mode: mode,
+                status: status,
+                encouragedAt: formatDateTime(time.encouragedAt),
+                activityStartedAt: formatDateTime(time.activityStartedAt),
+                activityFinishedAt: formatDateTime(time.activityFinishedAt),
+                startDelayTime: time.startDelayTime,
+                activityDuration: time.activityDuration
+            });
+
+            localStorage.setItem("activityLog", JSON.stringify(history));
+        }
+
+        function updateEval(succeeded) {
+            if (succeeded && time.startDelayTime < 20) {
+                evaluation[choice] += 0.2;
+            }
+            else {
+                evaluation[choice] -= 0.2;
+            }
+
+            evaluation[choice] = Math.min(2.0, Math.max(0.1, evaluation[choice]));  // 0.1〜2.0に収める
+
+            localStorage.setItem("evaluation", JSON.stringify(evaluation));
+        }
+
+        async function load(event) {
+            // event: イベント情報まとめ, target: イベントの実行者(今回はinput), files[0]: 選ばれたファイル群の一つ目
+            const file = event.target.files[0]
+            if (!file) {
+                return;
+            }
+
+            document.getElementById("filename").textContent = "ファイル名: " + file.name;
+            
+            try {
+                if (file.name !== "ev.json") {
+                    document.getElementById("filename").textContent = "読み込み失敗: ev.jsonを選択してください";
+
+                    return;
+                }
+
+                const text = await file.text();  //await: 処理の結果が出るまで待つ
+                evaluation = JSON.parse(text);
+                localStorage.setItem("evaluation", JSON.stringify(evaluation));
+                document.getElementById("readyBtn").hidden = false;
+            }
+            catch (e) {
+                document.getElementById("filename").textContent = "読み込み失敗: " + e.message;
+            }
+        }
+        
+        function choose() {
+            /*今日が偶数かどうかを判定*/
+            const today = new Date().getDate();
+            
+            if (today % 2 === 0) {
+                // 偶数日は無作為👍
+                mode = "random";
+                const keys = Object.keys(evaluation);
+                choice = keys[Math.floor(Math.random() * keys.length)];  //0~1に4かけて切り捨て
+                return;
+            }
+
+            mode = "adaptive";
+
+            const prob = {};
+
+            let total = 0;
+            for (const value of Object.values(evaluation)) {  //valuesはメソッド
+                total += value;
+            }
+
+            for (const pair of Object.entries(evaluation)) {  // entriesもメソッド
+                const key = pair[0];
+                const value = pair[1];
+                prob[key] = value / total;
+            }
+
+            const r = Math.random();  // 0 <= r <1
+            let cumulative = 0;
+            choice = null;
+
+            for (const key of Object.keys(prob)) {
+                cumulative += prob[key];
+                if (r < cumulative) {
+                    choice = key;
+                    break;
+                }
+            }
+
+            if (choice === null) {
+                choice = Object.keys(prob).pop();
+            }
+        }
+
+        function encourage() {
+            choose();
+
+            document.getElementById("encouragementSentence").textContent = encouragement[choice];
+            document.getElementById("encouragementSentence").hidden = true;
+
+            time.encouragedAt = new Date();
+
+            document.getElementById("explanation").textContent = "学習を開始するとき、開始ボタンを押してください。";
+            document.getElementById("readyBtn").hidden = true;
+            document.getElementById("startBtn").hidden = false;
+
+            document.getElementById("failBtn").hidden = false;
+        }
+
+        function start() {
+            document.getElementById("failBtn").hidden = true;
+
+            time.activityStartedAt = new Date();
+            
+            document.getElementById("explanation").textContent = "開始しました。終了するとき、終了ボタンを押してください。";
+            document.getElementById("startBtn").hidden = true;
+            document.getElementById("finishBtn").hidden = false;
+        }
+
+        function finish() {
+            time.activityFinishedAt = new Date();
+
+            time.startDelayTime = Math.floor((time.activityStartedAt - time.encouragedAt) / 1000 / 60);
+            time.activityDuration = Math.floor((time.activityFinishedAt - time.activityStartedAt) / 1000 / 60);
+
+            saveActivityLog("completed");
+            updateEval(true);
+
+            document.getElementById("explanation").textContent = "お疲れ様でした。";
+            document.getElementById("encouragementSentence").hidden = true;
+            document.getElementById("finishBtn").hidden = true;
+            document.getElementById("readyBtn").hidden = false;
+        }
+
+        function fail() {
+            time.startDelayTime = null;
+
+            saveActivityLog("failed");
+            updateEval(false);
+
+            document.getElementById("explanation").textContent = "また明日頑張りましょう。";
+
+            document.getElementById("encouragementSentence").hidden = true;
+            document.getElementById("startBtn").hidden = true;
+            document.getElementById("failBtn").hidden = true;
+            document.getElementById("readyBtn").hidden = false;
+        }
+
+        // changeイベント: 入力欄の中身が変わった時のイベント。ファイル選択では、ファイルを選んだら発生する。
+        document.getElementById("loader").addEventListener("change", load);
+        document.getElementById("readyBtn").addEventListener("click", encourage);
+        document.getElementById("startBtn").addEventListener("click", start);
+        document.getElementById("finishBtn").addEventListener("click", finish);
+        document.getElementById("failBtn").addEventListener("click", fail);
+        document.getElementById("exportBtn").addEventListener("click", exportData);
+
+        loadEvaluation();
+        document.getElementById("readyBtn").hidden = false;
+    </script>
+</body>
+</html>
